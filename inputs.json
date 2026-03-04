@@ -1,0 +1,16 @@
+{
+  "territory_data_list": {
+    "concept": "native.Text",
+    "content": [
+      { "text": "text_value" }
+    ]
+  },
+  "rep_roster": {
+    "concept": "native.Text",
+    "content": { "text": "text_value" }
+  },
+  "territory_criteria": {
+    "concept": "native.Text",
+    "content": { "text": "text_value" }
+  }
+}

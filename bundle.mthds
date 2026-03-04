@@ -1,0 +1,123 @@
+domain = "sales_territory_planner"
+description = "Analyzes territory data by batch-assessing current coverage and growth potential per territory, then optimizing allocation with specific account reassignment recommendations and impact projections."
+main_pipe = "plan_territories"
+
+# --- Concepts ---
+
+[concept.TerritoryAnalysis]
+description = "Current state analysis for a single territory"
+
+[concept.TerritoryAnalysis.structure]
+territory_name = { type = "text", description = "Territory name or identifier", required = true }
+assigned_reps = { type = "text", description = "Assigned rep(s)", required = true }
+account_count = { type = "integer", description = "Number of accounts", required = true }
+total_revenue = { type = "text", description = "Total current revenue", required = true }
+total_potential = { type = "text", description = "Total addressable market (TAM)", required = true }
+coverage_ratio = { choices = ["over_covered", "adequately_covered", "under_covered", "uncovered"], description = "Coverage assessment", required = true }
+growth_potential = { choices = ["high", "medium", "low", "saturated"], description = "Growth potential: high (expanding + low penetration), low, saturated", required = true }
+top_accounts_by_potential = { type = "text", description = "Top accounts ranked by potential, not current revenue", required = true }
+accounts_at_risk = { type = "text", description = "Accounts with declining engagement + high revenue" }
+white_space = { type = "text", description = "Accounts with zero engagement" }
+rep_territory_fit = { choices = ["strong", "adequate", "mismatch"], description = "Rep-territory fit based on expertise, location, capacity", required = true }
+
+[concept.TerritoryReport]
+description = "Complete territory planning report with optimization recommendations"
+
+[concept.TerritoryReport.structure]
+current_state_summary = { type = "text", description = "Overview with key imbalances", required = true }
+imbalanced_territories = { type = "text", description = "Territories flagged as imbalanced with the specific metric", required = true }
+account_reassignments = { type = "text", description = "Specific account moves: from territory → to territory, with rationale", required = true }
+new_territory_proposals = { type = "text", description = "Proposals for splitting or creating territories" }
+impact_projection = { type = "text", description = "Expected revenue change from optimization", required = true }
+implementation_plan = { type = "text", description = "Which changes to make first, transition timeline", required = true }
+executive_summary = { type = "text", description = "Summary for VP Sales", required = true }
+
+# --- Pipes ---
+
+[pipe.analyze_single_territory]
+type = "PipeLLM"
+description = "Analyze a single territory's current state"
+inputs = { territory_data = "Text", territory_criteria = "Text" }
+output = "TerritoryAnalysis"
+model = "$engineering-structured"
+prompt = """You are a sales operations analyst assessing territory health.
+
+Territory Criteria and Thresholds:
+@territory_criteria
+
+Territory Data:
+@territory_data
+
+Analyze this territory:
+
+1. **Identification**: Territory name and assigned rep(s).
+
+2. **Metrics**: Account count, total current revenue, total addressable potential (TAM).
+
+3. **Coverage ratio**: Based on the criteria, is this territory over_covered (too many reps for the potential), adequately_covered, under_covered (not enough coverage for the opportunity), or uncovered?
+
+4. **Growth potential**: high (expanding market + low penetration), medium, low, or saturated (high penetration, limited upside).
+
+5. **Top accounts by potential**: Rank accounts by potential value, not current revenue. The biggest opportunity might be a small current customer.
+
+6. **Accounts at risk**: Accounts with declining engagement AND high current revenue. These need immediate attention.
+
+7. **White space**: Accounts with zero or minimal engagement. These are untapped.
+
+8. **Rep-territory fit**: Based on the rep's industry expertise, geographic proximity, and current workload — strong, adequate, or mismatch?
+
+Be data-driven. Avoid assumptions about rep capability — assess fit based on observable factors."""
+
+[pipe.analyze_all_territories]
+type = "PipeBatch"
+description = "Analyze all territories in parallel"
+inputs = { territory_data_list = "Text[]", territory_criteria = "Text" }
+output = "TerritoryAnalysis[]"
+branch_pipe_code = "analyze_single_territory"
+input_list_name = "territory_data_list"
+input_item_name = "territory_data"
+
+[pipe.compile_territory_report]
+type = "PipeLLM"
+description = "Compile territory report with optimization recommendations"
+inputs = { territory_analyses = "TerritoryAnalysis[]", rep_roster = "Text", territory_criteria = "Text" }
+output = "TerritoryReport"
+model = "$deep-analysis"
+prompt = """You are a VP Sales optimizing territory allocation.
+
+Territory Criteria:
+@territory_criteria
+
+Rep Roster:
+@rep_roster
+
+Individual Territory Analyses:
+@territory_analyses
+
+Compile the territory planning report:
+
+1. **Current state summary**: Highlight key imbalances across all territories. Which are over/under-covered? Where is the biggest gap between potential and coverage?
+
+2. **Imbalanced territories**: Flag each one with the specific metric that's off (revenue imbalance, account count disparity, potential mismatch, workload imbalance).
+
+3. **Account reassignments**: Recommend specific account moves. For each: which account, from which territory, to which territory, and why. Consider rep expertise, geographic proximity, and workload.
+
+4. **New territory proposals**: If the data supports it, recommend splitting territories or creating new ones. Only if the numbers justify it.
+
+5. **Impact projection**: What revenue change should we expect from these optimizations? Be conservative.
+
+6. **Implementation plan**: Which changes to make first (quick wins), which require careful transition (large accounts), and timeline for each.
+
+7. **Executive summary**: For the VP Sales — what's the biggest territory optimization opportunity? What's the risk of doing nothing?
+
+Every recommendation must be specific and justified with data. No "consider rebalancing" — say exactly what should move where."""
+
+[pipe.plan_territories]
+type = "PipeSequence"
+description = "Batch-analyze territories and compile optimization report"
+inputs = { territory_data_list = "Text[]", rep_roster = "Text", territory_criteria = "Text" }
+output = "TerritoryReport"
+steps = [
+    { pipe = "analyze_all_territories", result = "territory_analyses" },
+    { pipe = "compile_territory_report", result = "territory_report" },
+]

@@ -1,0 +1,11 @@
+[package]
+name = "territory_planner"
+address = "github.com/RobinHrt/sales_territory_planner"
+version = "1.0.0"
+description = "Territory Analysis & Allocation: batch territory assessment with optimization recommendations"
+license = "MIT"
+mthds_version = ">=1.0.0"
+main_pipe = "plan_territories"
+
+[exports.sales_territory_planner]
+pipes = ["plan_territories", "analyze_single_territory", "analyze_all_territories", "compile_territory_report"]
